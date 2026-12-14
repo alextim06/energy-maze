@@ -1,0 +1,62 @@
+QWidget {
+    color: #f2f5ff;
+    font-family: "Segoe UI";
+    font-size: 17px;
+}
+QStackedWidget { background: #0c1429; }
+QLabel { background: transparent; }
+QLabel#title { font-size: 40px; font-weight: 800; }
+QLabel#hero { font-size: 44px; font-weight: 800; }
+QLabel#subtitle { font-size: 20px; font-weight: 600; }
+QLabel#muted { color: #afbddc; font-size: 16px; }
+QLabel#small { color: #9cadd2; font-size: 14px; font-weight: 600; }
+QLabel#accent { color: #63f4d2; font-size: 15px; font-weight: 700; }
+QLabel#value { font-size: 27px; font-weight: 700; }
+QFrame#panel {
+    background-color: #15213c;
+    border: 1px solid #293b60;
+    border-radius: 20px;
+}
+QPushButton {
+    background-color: #1b2a49;
+    color: #f2f6ff;
+    border: 1px solid #354970;
+    border-radius: 12px;
+    padding: 0 16px;
+    font-weight: 600;
+    min-height: 48px;
+}
+QPushButton:hover, QPushButton:focus { background-color: #263d65; border-color: #76cfcf; }
+QPushButton:pressed { background-color: #101c34; }
+QPushButton#primary {
+    background-color: #62f2cf;
+    color: #092337;
+    border: 2px solid #62f2cf;
+    font-size: 19px;
+    min-height: 51px;
+}
+QPushButton#primary:hover, QPushButton#primary:focus { background: #92ffe2; border-color: #c6fff1; }
+QPushButton#primary:pressed { background: #40cdb0; }
+QPushButton#quiet { color: #b7c5e1; background: transparent; border: 1px solid transparent; }
+QPushButton#quiet:hover, QPushButton#quiet:focus { background: #1a2845; color: white; }
+QPushButton#level, QPushButton#done {
+    min-height: 110px;
+    font-size: 19px;
+    border-radius: 16px;
+    background: #233961;
+    border: 2px solid #6487cb;
+}
+QPushButton#done { background: #123942; border-color: #328d83; }
+QPushButton#level:hover, QPushButton#done:hover { border-color: #62f2cf; }
+QPushButton:disabled, QPushButton#level:disabled {
+    color: #92a3c4; background: #141f37; border: 1px solid #2e4061;
+}
+QSlider::groove:horizontal { height: 7px; background: #33486d; border-radius: 3px; }
+QSlider::sub-page:horizontal { background: #62f2cf; border-radius: 3px; }
+QSlider::handle:horizontal {
+    width: 18px; margin: -6px 0; border-radius: 9px; background: #e6fff9;
+}
+QProgressBar { background: #33486d; border: none; border-radius: 5px; }
+QScrollArea { border: none; background: transparent; }
+QScrollArea > QWidget > QWidget { background: transparent; }
+QToolTip { color: #effaff; background: #263d65; border: 1px solid #506585; }
