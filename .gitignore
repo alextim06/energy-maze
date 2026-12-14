@@ -1,0 +1,21 @@
+# Локальное окружение Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Настройки редакторов и временные файлы
+.idea/
+.vscode/
+Thumbs.db
+*.log
+.env
+
+# Прогресс и настройки игрока
+/statistics.json
+/settings.json
+
+# Исходное задание остаётся локально
+/тз_энергетический_лабиринт.docx
+~$*.docx
