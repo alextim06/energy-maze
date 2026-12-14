@@ -41,6 +41,7 @@ class Game:
         self.time = 0.0
         self.hits = 0
         self.immune = 0
+        self.effects = []  # Время события, изменение заряда и место на карте
         self.state = "playing"
         self.walls = []
         self.crystals = []
@@ -88,6 +89,7 @@ class Game:
     def damage(self, amount):
         if self.immune <= 0:
             self.energy -= amount
+            self.effects.append((self.time, -amount, self.x, self.y))
             self.hits += 1
             self.immune = IMMUNITY
 
@@ -95,11 +97,17 @@ class Game:
         # Две секунды луч включён, ещё две выключен.
         return (self.time + offset) % 4 < 2
 
+    def laser_warning(self, offset):
+        # Последние 0,7 секунды перед включением луча ещё безопасны.
+        return (self.time + offset) % 4 >= 3.3
+
     def update(self, dt, dx, dy):
         """dt — секунды с прошлого обновления, dx и dy — направления от -1 до 1."""
         if self.state != "playing":
             return
         self.time += dt
+        while self.effects and self.time - self.effects[0][0] >= 0.9:
+            self.effects.pop(0)
         self.immune = max(0, self.immune - dt)
         self.energy -= self.level["energyDrain"] * dt
 
@@ -132,7 +140,9 @@ class Game:
                 self.crystals.remove(point)
         for point, active in self.stations.items():
             if active and self.energy < 100 and self.touching(*point, 28, 28):
-                self.energy = min(100, self.energy + CHARGE)
+                added = min(100 - self.energy, CHARGE)
+                self.energy += added
+                self.effects.append((self.time, added, self.x, self.y))
                 self.stations[point] = False
 
         if not self.crystals and self.touching(*self.exit, CELL, CELL):

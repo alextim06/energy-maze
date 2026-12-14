@@ -1,7 +1,7 @@
 """Виджет поля. Читает состояние игры и рисует его без изменения правил."""
 from math import sin
 from PyQt6.QtCore import Qt, QRectF
-from PyQt6.QtGui import QPainter, QPen, QColor, QIcon
+from PyQt6.QtGui import QPainter, QPen, QColor, QIcon, QFont
 from PyQt6.QtWidgets import QWidget
 from game import CELL, ROBOT_SIZE
 from storage import ROOT
@@ -9,6 +9,31 @@ from storage import ROOT
 
 def picture(name, size):
     return QIcon(str(ROOT / "resources" / (name + ".svg"))).pixmap(size, size)
+
+
+class MiniMap(QWidget):
+    """Рисуем карточку из той же карты, которая загружается в игру."""
+    def __init__(self, rows):
+        super().__init__()
+        self.rows = rows
+        self.setFixedSize(126, 78)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        rows = self.rows
+        p.fillRect(self.rect(), QColor("#0c1429"))
+        if not self.isEnabled():
+            p.setOpacity(0.65)
+        size = min(self.width() / len(rows[0]), self.height() / len(rows))
+        p.translate((self.width() - size*len(rows[0])) / 2, (self.height() - size*len(rows)) / 2)
+        colors = {"#": "#526898", "P": "#ffffff", "C": "#48efd9", "B": "#87f694",
+                  "E": "#ff7189", "L": "#ff4366", "T": "#ffa462"}
+        for y, row in enumerate(rows):
+            for x, symbol in enumerate(row):
+                if symbol in colors:
+                    p.fillRect(QRectF(x*size, y*size, size, size), QColor(colors[symbol]))
+        p.end()
 
 
 class Board(QWidget):
@@ -76,15 +101,20 @@ class Board(QWidget):
             p.translate(x, y)
             if direction == "v":
                 p.rotate(90)
+            warning = g.laser_warning(offset)
             if g.laser_active(offset):
                 box(0, 0, 40, 11, "#69522445")
                 box(0, 0, 40, 5, "#ff3459")
                 box(0, 0, 40, 2, "#ffb8bb")
+            elif warning:
+                # Пульсирующий пунктир отличается от сплошного красного луча.
+                for i in range(-12, 13, 8):
+                    box(i, 0, 5, 4 + 2*sin(g.time*18), "#ffcf63")
             else:
                 for i in range(-12, 13, 6):
                     box(i, 0, 2, 2, "#926078")
             for end in (-18, 18):
-                box(end, 0, 4, 14, "#ff7189")
+                box(end, 0, 4, 14, "#ffcf63" if warning else "#ff7189")
             p.restore()
 
         for trap in g.traps:
@@ -104,4 +134,20 @@ class Board(QWidget):
             p.setOpacity(0.5)
         box(g.x, g.y, 32, 32, "#48629b", 16)
         p.drawPixmap(round(g.x - self.robot.deviceIndependentSize().width()/2), round(g.y - self.robot.deviceIndependentSize().height()/2), self.robot)
+        p.setOpacity(1)
+        for start, amount, x, y in g.effects:
+            # Всплывающая надпись движется по игровому времени, пауза её замораживает.
+            progress = (g.time - start) / 0.9
+            color = QColor("#80ffac" if amount > 0 else "#ff8397")
+            p.setOpacity(1 - progress ** 2)
+            p.setPen(QPen(color, 2))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            radius = 16 + 17 * progress
+            p.drawEllipse(QRectF(x - radius, y - radius, radius * 2, radius * 2))
+            top = max(15, y - 34 - 23 * progress)
+            box(x, top, 58, 24, "#0b132a", 9)
+            p.setPen(color)
+            p.setFont(QFont("Segoe UI", 10, QFont.Weight.Bold))
+            text = "+<1%" if 0 < amount < 1 else f"{amount:+.0f}%"
+            p.drawText(QRectF(x - 29, top - 12, 58, 24), Qt.AlignmentFlag.AlignCenter, text)
         p.end()

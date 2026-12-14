@@ -3,7 +3,7 @@ import sys
 import time
 
 from PyQt6.QtCore import Qt, QTimer, QUrl, QEvent
-from PyQt6.QtGui import QIcon
+from PyQt6.QtGui import QIcon, QPainter, QColor
 from PyQt6.QtMultimedia import QSoundEffect
 from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QMessageBox
 
@@ -74,8 +74,28 @@ class Window(QMainWindow):
             message = "\n".join(self.errors) or "В папке levels нет уровней."
             QMessageBox.warning(self, "Не удалось загрузить уровни", message)
 
+    def show_help(self):
+        self.show_temporary(menu.help_screen(self))
+
     def show_stats(self):
         self.show_temporary(menu.statistics(self))
+
+    def reset_stats(self):
+        if menu.confirm(self, "Сбросить статистику?",
+                        "Все рекорды будут удалены. Снова будет доступен только первый уровень. "
+                        "Громкость музыки и звуков сохранится.", "Сбросить"):
+            try:
+                storage.save_json(storage.STATS, {})
+            except OSError:
+                QMessageBox.warning(self, "Ошибка", "Не удалось записать файл статистики.")
+                return
+            self.stats.clear()
+            self.show_stats()
+
+    def leave_level(self):
+        if menu.confirm(self, "Выйти из уровня?",
+                        "Текущая попытка прервётся. Рекорды сохранятся.", "Выйти"):
+            self.home()
 
     def show_settings(self):
         self.previous = self.pages.currentWidget()
@@ -96,6 +116,14 @@ class Window(QMainWindow):
         self.pages.setCurrentWidget(self.previous)
 
     def closeEvent(self, event):
+        if self.timer.isActive():
+            self.pause()
+        message = "Настройки и рекорды сохранятся."
+        if self.game and self.game.state == "playing":
+            message = "Текущая попытка прервётся. " + message
+        if not menu.confirm(self, "Закрыть игру?", message, "Выйти"):
+            event.ignore()
+            return
         storage.save_json(storage.SETTINGS, self.volume)
         self.timer.stop()
         event.accept()
@@ -122,6 +150,12 @@ class Window(QMainWindow):
     def pause(self):
         self.timer.stop()
         self.keys.clear()
+        # На паузе вместо работающего поля показываем его затемнённый снимок.
+        snapshot = self.pages.grab()
+        painter = QPainter(snapshot)
+        painter.fillRect(snapshot.rect(), QColor(5, 10, 25, 167))
+        painter.end()
+        self.pause_page.setPixmap(snapshot)
         self.pages.setCurrentWidget(self.pause_page)
 
     def resume(self):
@@ -147,6 +181,8 @@ class Window(QMainWindow):
                 self.resume()
             elif page == self.settings_page:
                 self.leave_settings()
+            elif page == self.temporary:
+                self.home()
         elif page == self.play_page:
             self.keys.add(KEYS.get(event.key(), event.key()))
         else:

@@ -2,8 +2,9 @@
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
-                             QPushButton, QProgressBar, QGridLayout, QSlider, QScrollArea)
-from board import Board, picture
+                             QPushButton, QProgressBar, QGridLayout, QSlider, QScrollArea,
+                             QDialog, QSizePolicy)
+from board import Board, picture, MiniMap
 from storage import ROOT
 
 CENTER = Qt.AlignmentFlag.AlignCenter
@@ -67,7 +68,10 @@ def main_menu(win):
     pair.addWidget(button("Статистика", win.show_stats, "stats"))
     pair.addWidget(button("Настройки", win.show_settings, "settings"))
     left.addLayout(pair)
-    left.addWidget(button("Выход", win.close, "exit", "quiet"))
+    links = QHBoxLayout()
+    links.addWidget(button("Как играть", win.show_help, "help", "quiet"))
+    links.addWidget(button("Выход", win.close, "exit", "quiet"))
+    left.addLayout(links)
     left.addStretch()
     row.addLayout(left)
     art = QLabel()
@@ -78,10 +82,64 @@ def main_menu(win):
     return page
 
 
+def image(name, size):
+    icon = QLabel()
+    icon.setPixmap(picture(name, size))
+    icon.setAlignment(CENTER)
+    return icon
+
+
+def help_screen(win):
+    page, layout = centered("Как играть", 790)
+    layout.addWidget(label("Собери все кристаллы и доберись до выхода, пока есть энергия.", "muted"))
+    objects = [
+        ("robot", "Робот", "W A S D — движение. Esc — пауза и продолжение игры."),
+        ("bolt", "Энергия", "Заряд убывает даже на месте. При 0% попытка закончится."),
+        ("crystal", "Кристалл", "Последний кристалл откроет выход. Ищи зелёную стрелку."),
+        ("station", "Станция", "Восстанавливает до 30% заряда один раз за попытку."),
+        ("laser", "Лазер", "Красный луч отнимает 15%. За 0,7 секунды до включения\nпоявляется жёлтый пунктир. По нему ещё можно пройти."),
+        ("trap", "Ловушка", "Движется по пунктиру. При касании отнимает 20% заряда.")
+    ]
+    grid = QGridLayout()
+    grid.setColumnStretch(2, 1)
+    grid.setHorizontalSpacing(24)
+    grid.setVerticalSpacing(12)
+    for i, (icon, name, text) in enumerate(objects):
+        grid.addWidget(image(icon, 32), i, 0)
+        grid.addWidget(label(name), i, 1)
+        grid.addWidget(label(text, "muted"), i, 2)
+    layout.addLayout(grid)
+    layout.addSpacing(6)
+    layout.addWidget(button("Главное меню", win.home, "back"))
+    return page
+
+
+def confirm(win, title, message, action):
+    """Только явный выбор действия подтверждает выход или сброс."""
+    dialog = QDialog(win)
+    dialog.setWindowTitle(title)
+    dialog.setFixedWidth(460)
+    layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(26, 22, 26, 22)
+    layout.setSpacing(18)
+    layout.addWidget(label(title, "value"))
+    info = label(message, "muted")
+    info.setWordWrap(True)
+    layout.addWidget(info)
+    row = QHBoxLayout()
+    cancel = button("Отмена", dialog.reject)
+    cancel.setDefault(True)
+    row.addWidget(cancel)
+    row.addWidget(button(action, dialog.accept, style="danger"))
+    layout.addLayout(row)
+    cancel.setFocus()
+    return dialog.exec() == QDialog.DialogCode.Accepted
+
+
 def level_menu(win):
     page = QWidget()
     layout = QVBoxLayout(page)
-    layout.setContentsMargins(60, 40, 60, 40)
+    layout.setContentsMargins(38, 30, 38, 30)
     layout.setSpacing(22)
     layout.addStretch()
     layout.addWidget(label("Выбор уровня", "title"))
@@ -89,7 +147,7 @@ def level_menu(win):
     layout.addWidget(label(f"Пройдено  {count} из {len(win.levels)}", "accent"))
     area = QScrollArea()
     area.setWidgetResizable(True)
-    area.setFixedHeight(158)
+    area.setFixedHeight(266)
     items = QWidget()
     grid = QGridLayout(items)
     grid.setSpacing(14)
@@ -97,13 +155,40 @@ def level_menu(win):
     for i, level in enumerate(win.levels):
         name = level["level"]
         done = name in win.stats
-        unlocked = i == 0 or win.levels[i-1]["level"] in win.stats
+        unlocked = done or i == 0 or win.levels[i-1]["level"] in win.stats
         status = "Пройден" if done else "Доступен" if unlocked else "Закрыт"
         icon = "check" if done else "bolt" if unlocked else "lock"
-        b = button(f"{name}\n{status}", lambda checked, n=i: win.start(n),
-                   icon, "done" if done else "level")
+        # Вся карточка — одна кнопка. Подписи и карта не мешают нажатию.
+        b = button("", lambda checked, n=i: win.start(n), style="done" if done else "level")
         b.setEnabled(unlocked)
-        b.setMinimumWidth(146)
+        b.setAccessibleName(f"Уровень {name}. {status}")
+        b.setMinimumWidth(150)
+        card = QVBoxLayout(b)
+        card.setSpacing(9)
+        card.setContentsMargins(8, 14, 8, 14)
+        title = label(f"Уровень {name}", "subtitle")
+        title.setAlignment(CENTER)
+        card.addWidget(title)
+        card.addWidget(MiniMap(level["map"]), alignment=CENTER)
+        crystals = "".join(level["map"]).count("C")
+        drain = str(level["energyDrain"]).replace(".", ",")
+        details = QHBoxLayout()
+        details.addStretch()
+        details.addWidget(image("crystal", 16))
+        details.addWidget(label(str(crystals), "small"))
+        details.addSpacing(8)
+        details.addWidget(image("bolt", 16))
+        details.addWidget(label(f"−{drain}%/с", "small"))
+        details.addStretch()
+        card.addLayout(details)
+        state = QHBoxLayout()
+        state.addStretch()
+        state.addWidget(image(icon, 18))
+        state.addWidget(label(status, "accent" if unlocked else "muted"))
+        state.addStretch()
+        card.addLayout(state)
+        for widget in b.findChildren(QLabel):
+            widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         grid.addWidget(b, i // 5, i % 5)
     area.setWidget(items)
     layout.addWidget(area)
@@ -155,13 +240,19 @@ def game_screen(win):
 
 
 def pause_menu(win):
-    page, layout = centered("Пауза", 440)
-    layout.addWidget(label("W A S D    Движение      Esc    Продолжить", "muted"))
-    layout.addWidget(label("Лазеры включаются на 2 секунды.\nЗелёный плюс даёт до 30% заряда\nодин раз за попытку.", "muted"))
+    page = QLabel()
+    page.setScaledContents(True)
+    page.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+    outer = QVBoxLayout(page)
+    frame, layout = panel()
+    frame.setFixedWidth(420)
+    outer.addWidget(frame, alignment=CENTER)
+    layout.addWidget(label("Пауза", "title"))
+    layout.addWidget(label("Esc  •  Вернуться в лабиринт", "muted"))
     layout.addWidget(button("Продолжить", win.resume, "play", "primary"))
     layout.addWidget(button("Перезапустить уровень", win.restart, "retry"))
     layout.addWidget(button("Настройки", win.show_settings, "settings"))
-    layout.addWidget(button("Главное меню", win.home, "home", "quiet"))
+    layout.addWidget(button("Главное меню", win.leave_level, "home", "quiet"))
     return page
 
 
@@ -209,7 +300,12 @@ def statistics(win):
             grid.addWidget(label("Не пройден", "muted"), row, 1)
     area.setWidget(table)
     layout.addWidget(area)
-    layout.addWidget(button("Главное меню", win.home, "back"))
+    row = QHBoxLayout()
+    row.addWidget(button("Главное меню", win.home, "back"))
+    reset = button("Сбросить статистику", win.reset_stats, style="danger")
+    reset.setEnabled(bool(win.stats))
+    row.addWidget(reset)
+    layout.addLayout(row)
     return page
 
 
@@ -226,12 +322,23 @@ def result(win):
     won = g.state == "won"
     last = win.index == len(win.levels) - 1
     title = "Победа!" if last else "Уровень пройден"
-    page, layout = centered(title if won else "Поражение", 486)
+    page = QWidget()
+    outer = QHBoxLayout(page)
+    frame, layout = panel()
+    frame.setFixedWidth(490)
+    outer.addStretch()
+    outer.addWidget(image("happy" if won else "empty", 310))
+    outer.addSpacing(46)
+    outer.addWidget(frame, alignment=CENTER)
+    outer.addStretch()
     info = label("Уровень " + g.level["level"], "accent")
     if not won:
         info.setText(info.text() + "   /   Энергия закончилась")
         info.setStyleSheet("color: #ff8196;")
+    elif last:
+        info.setText("Все уровни пройдены  •  Уровень " + g.level["level"])
     layout.addWidget(info)
+    layout.addWidget(label(title if won else "Поражение", "title"))
     values = [("Время", format_time(g.time, True)),
               ("Кристаллы", f"{g.total - len(g.crystals)} / {g.total}"),
               ("Попадания", str(g.hits))]

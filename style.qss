@@ -3,7 +3,7 @@ QWidget {
     font-family: "Segoe UI";
     font-size: 17px;
 }
-QStackedWidget { background: #0c1429; }
+QStackedWidget, QDialog { background: #0c1429; }
 QLabel { background: transparent; }
 QLabel#title { font-size: 40px; font-weight: 800; }
 QLabel#hero { font-size: 44px; font-weight: 800; }
@@ -40,15 +40,19 @@ QPushButton#primary:pressed { background: #40cdb0; }
 QPushButton#quiet { color: #b7c5e1; background: transparent; border: 1px solid transparent; }
 QPushButton#quiet:hover, QPushButton#quiet:focus { background: #1a2845; color: white; }
 QPushButton#level, QPushButton#done {
-    min-height: 110px;
+    min-height: 226px;
+    padding: 0;
     font-size: 19px;
     border-radius: 16px;
     background: #233961;
     border: 2px solid #6487cb;
 }
 QPushButton#done { background: #123942; border-color: #328d83; }
+QPushButton#level:focus, QPushButton#done:focus,
 QPushButton#level:hover, QPushButton#done:hover { border-color: #62f2cf; }
-QPushButton:disabled, QPushButton#level:disabled {
+QPushButton#danger { color: #ff9aab; background: #392138; border-color: #784157; }
+QPushButton#danger:hover, QPushButton#danger:focus { background: #55283f; border-color: #f8859e; }
+QPushButton#danger:disabled, QPushButton:disabled, QPushButton#level:disabled {
     color: #92a3c4; background: #141f37; border: 1px solid #2e4061;
 }
 QSlider::groove:horizontal { height: 7px; background: #33486d; border-radius: 3px; }
