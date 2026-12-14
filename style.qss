@@ -64,3 +64,25 @@ QProgressBar { background: #33486d; border: none; border-radius: 5px; }
 QScrollArea { border: none; background: transparent; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 QToolTip { color: #effaff; background: #263d65; border: 1px solid #506585; }
+QComboBox {
+    padding: 8px 14px;
+    min-height: 28px;
+    color: #62f2cf;
+    background: #0c1429;
+    border: 1px solid #455e88;
+    border-radius: 10px;
+    font-weight: 600;
+}
+QComboBox:hover, QComboBox:focus { border-color: #62f2cf; }
+QComboBox::drop-down { border: none; width: 36px; }
+QComboBox::down-arrow { image: url(resources/down.svg); width: 16px; height: 16px; }
+QComboBox QAbstractItemView {
+    background: #15213c;
+    color: #f2f5ff;
+    border: 1px solid #455e88;
+    selection-background-color: #294a6b;
+    selection-color: #62f2cf;
+    outline: none;
+    padding: 4px;
+}
+QComboBox QAbstractItemView::item { min-height: 34px; padding: 2px 8px; }

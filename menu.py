@@ -3,7 +3,7 @@ from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
                              QPushButton, QProgressBar, QGridLayout, QSlider, QScrollArea,
-                             QDialog, QSizePolicy)
+                             QDialog, QSizePolicy, QComboBox)
 from board import Board, picture, MiniMap
 from storage import ROOT
 
@@ -256,15 +256,22 @@ def pause_menu(win):
     return page
 
 
-def settings(win):
-    page, layout = centered("Настройки", 550)
+def settings(win, default_music):
+    page, layout = centered("Настройки", 590)
     layout.setSpacing(10)
     layout.addWidget(label("ТЕКУЩИЙ ТРЕК", "small"))
-    win.track_title = label("", "subtitle")
-    win.track_title.setStyleSheet("color: #62f2cf;")
-    layout.addWidget(win.track_title)
+    win.track_list = QComboBox()
+    win.track_list.setAccessibleName("Текущий трек")
+    win.track_list.setMaxVisibleItems(8)
+    win.track_list.addItem("Стандартная музыка", str(default_music))
+    for path in sorted((ROOT / "resources" / "music").glob("*")):
+        if path.is_file() and path.suffix.lower() in (".mp3", ".wav"):
+            win.track_list.addItem(path.stem, str(path))
+    # activated срабатывает при выборе пользователем, но не при загрузке настроек.
+    win.track_list.activated.connect(win.select_track)
+    layout.addWidget(win.track_list)
     actions = QHBoxLayout()
-    actions.addWidget(button("Выбрать музыку", win.choose_music))
+    actions.addWidget(button("Открыть файл…", win.choose_music))
     win.default_button = button("Вернуть стандартную", win.reset_music, "retry")
     actions.addWidget(win.default_button)
     layout.addLayout(actions)

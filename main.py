@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer, QUrl, QEvent
 from PyQt6.QtGui import QIcon, QPainter, QColor
-from PyQt6.QtMultimedia import QSoundEffect, QMediaPlayer, QAudioOutput, QMediaMetaData
+from PyQt6.QtMultimedia import QSoundEffect, QMediaPlayer, QAudioOutput
 from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QMessageBox, QFileDialog
 
 import menu
@@ -27,7 +27,8 @@ class Window(QMainWindow):
         self.setWindowIcon(QIcon(str(ROOT / "resources/robot.svg")))
         self.resize(1120, 660)
         self.setMinimumSize(940, 560)
-        self.setStyleSheet((ROOT / "style.qss").read_text(encoding="utf-8"))
+        style = (ROOT / "style.qss").read_text(encoding="utf-8")
+        self.setStyleSheet(style.replace("url(resources/", f"url({ROOT.as_posix()}/resources/"))
         self.levels, self.errors = storage.scan_levels()
         self.stats = storage.read_json(storage.STATS, {})
         self.volume = {"music": 20, "effects": 65}
@@ -57,7 +58,7 @@ class Window(QMainWindow):
         self.main_page = menu.main_menu(self)
         self.play_page = menu.game_screen(self)
         self.pause_page = menu.pause_menu(self)
-        self.settings_page = menu.settings(self)
+        self.settings_page = menu.settings(self, DEFAULT_MUSIC)
         for page in [self.main_page, self.play_page, self.pause_page, self.settings_page]:
             self.pages.addWidget(page)
         self.temporary = None
@@ -65,7 +66,6 @@ class Window(QMainWindow):
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.tick)
 
-        self.music.metaDataChanged.connect(self.update_track_title)
         self.music.errorOccurred.connect(self.music_error)
         self.play_track(Path(track) if track else DEFAULT_MUSIC)
 
@@ -118,6 +118,12 @@ class Window(QMainWindow):
         self.previous = self.pages.currentWidget()
         self.pages.setCurrentWidget(self.settings_page)
 
+    def select_track(self, index):
+        path = Path(self.track_list.itemData(index))
+        if path != self.track:
+            self.play_track(path)
+            self.save_settings()
+
     def choose_music(self):
         filename, _ = QFileDialog.getOpenFileName(
             self, "Выбрать музыку", str(self.track.parent), "Музыка (*.mp3 *.wav)"
@@ -135,19 +141,15 @@ class Window(QMainWindow):
         self.track = DEFAULT_MUSIC if missing else path
         self.music.setSource(QUrl.fromLocalFile(str(self.track)))
         self.music.play()
-        self.update_track_title()
+        # Для файла из проводника создаём отдельный пункт, если его нет в списке.
+        index = self.track_list.findData(str(self.track))
+        if index < 0:
+            self.track_list.addItem(self.track.stem, str(self.track))
+            index = self.track_list.count() - 1
+        self.track_list.setCurrentIndex(index)
+        self.track_list.setToolTip(str(self.track))
         self.default_button.setEnabled(self.track != DEFAULT_MUSIC)
-        self.track_notice.setText("Файл не найден. Включена стандартная музыка." if missing else "MP3 или WAV. Игра запомнит расположение файла.")
-
-    def update_track_title(self):
-        if self.track == DEFAULT_MUSIC:
-            title = "Стандартная музыка"
-        else:
-            title = self.music.metaData().stringValue(QMediaMetaData.Key.Title) or self.track.name
-        # Длинное название сокращаем только на экране.
-        metrics = self.track_title.fontMetrics()
-        self.track_title.setText(metrics.elidedText(title, Qt.TextElideMode.ElideMiddle, 440))
-        self.track_title.setToolTip(str(self.track))
+        self.track_notice.setText("Файл не найден. Включена стандартная музыка." if missing else "Выбранный трек повторяется по кругу.")
 
     def music_error(self, error, message):
         if self.track != DEFAULT_MUSIC:
