@@ -1,11 +1,12 @@
 """Запуск приложения и переходы между экранами."""
 import sys
 import time
+from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer, QUrl, QEvent
 from PyQt6.QtGui import QIcon, QPainter, QColor
-from PyQt6.QtMultimedia import QSoundEffect
-from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QMessageBox
+from PyQt6.QtMultimedia import QSoundEffect, QMediaPlayer, QAudioOutput, QMediaMetaData
+from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QMessageBox, QFileDialog
 
 import menu
 import storage
@@ -14,6 +15,9 @@ from storage import ROOT
 
 # При русской раскладке на клавишах WASD находятся буквы ЦФЫВ.
 KEYS = {ord("Ц"): ord("W"), ord("Ф"): ord("A"), ord("Ы"): ord("S"), ord("В"): ord("D")}
+
+
+DEFAULT_MUSIC = ROOT / "resources" / "music.wav"
 
 
 class Window(QMainWindow):
@@ -27,17 +31,26 @@ class Window(QMainWindow):
         self.levels, self.errors = storage.scan_levels()
         self.stats = storage.read_json(storage.STATS, {})
         self.volume = {"music": 20, "effects": 65}
-        self.volume.update(storage.read_json(storage.SETTINGS, {}))
+        settings = storage.read_json(storage.SETTINGS, {})
+        # У старых настроек ещё нет поля track. Сохраняем прежний выбор музыки.
+        local_mp3 = ROOT / "resources" / "music.mp3"
+        previous = str(local_mp3) if local_mp3.is_file() else ""
+        track = settings.pop("track", previous)
+        self.volume.update(settings)
         self.keys = set()
         self.game = None
+        # Длинный трек воспроизводим отдельно от коротких звуков игры.
+        self.music = QMediaPlayer(self)
+        self.music_output = QAudioOutput(self)
+        self.music.setAudioOutput(self.music_output)
+        self.music.setLoops(QMediaPlayer.Loops.Infinite.value)
+
         self.sounds = {}
-        for name in ["music", "collect", "power", "hit", "win", "lost"]:
+        for name in ["collect", "power", "hit", "win", "lost"]:
             sound = QSoundEffect(self)
             sound.setSource(QUrl.fromLocalFile(str(ROOT / "resources" / (name + ".wav"))))
             self.sounds[name] = sound
         self.apply_volume()
-        self.sounds["music"].setLoopCount(QSoundEffect.Loop.Infinite.value)
-        self.sounds["music"].play()
 
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
@@ -51,6 +64,10 @@ class Window(QMainWindow):
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.timeout.connect(self.tick)
+
+        self.music.metaDataChanged.connect(self.update_track_title)
+        self.music.errorOccurred.connect(self.music_error)
+        self.play_track(Path(track) if track else DEFAULT_MUSIC)
 
     def show_temporary(self, page):
         # Выбор уровня, статистика и итоги каждый раз строятся по свежим данным.
@@ -101,10 +118,57 @@ class Window(QMainWindow):
         self.previous = self.pages.currentWidget()
         self.pages.setCurrentWidget(self.settings_page)
 
+    def choose_music(self):
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Выбрать музыку", str(self.track.parent), "Музыка (*.mp3 *.wav)"
+        )
+        if filename:
+            self.play_track(Path(filename))
+            self.save_settings()
+
+    def reset_music(self):
+        self.play_track(DEFAULT_MUSIC)
+        self.save_settings()
+
+    def play_track(self, path):
+        missing = not path.is_file()
+        self.track = DEFAULT_MUSIC if missing else path
+        self.music.setSource(QUrl.fromLocalFile(str(self.track)))
+        self.music.play()
+        self.update_track_title()
+        self.default_button.setEnabled(self.track != DEFAULT_MUSIC)
+        self.track_notice.setText("Файл не найден. Включена стандартная музыка." if missing else "MP3 или WAV. Игра запомнит расположение файла.")
+
+    def update_track_title(self):
+        if self.track == DEFAULT_MUSIC:
+            title = "Стандартная музыка"
+        else:
+            title = self.music.metaData().stringValue(QMediaMetaData.Key.Title) or self.track.name
+        # Длинное название сокращаем только на экране.
+        metrics = self.track_title.fontMetrics()
+        self.track_title.setText(metrics.elidedText(title, Qt.TextElideMode.ElideMiddle, 440))
+        self.track_title.setToolTip(str(self.track))
+
+    def music_error(self, error, message):
+        if self.track != DEFAULT_MUSIC:
+            self.reset_music()
+            self.track_notice.setText("Не удалось открыть трек. Включена стандартная музыка.")
+        else:
+            self.track_notice.setText("Не удалось воспроизвести стандартную музыку.")
+
+    def save_settings(self):
+        # Пустая строка означает явный выбор стандартной музыки.
+        settings = self.volume.copy()
+        settings["track"] = "" if self.track == DEFAULT_MUSIC else str(self.track)
+        try:
+            storage.save_json(storage.SETTINGS, settings)
+        except OSError:
+            QMessageBox.warning(self, "Настройки", "Не удалось сохранить настройки на диске.")
+
     def apply_volume(self):
-        for name, sound in self.sounds.items():
-            key = "music" if name == "music" else "effects"
-            sound.setVolume(self.volume[key] / 100)
+        self.music_output.setVolume(self.volume["music"] / 100)
+        for sound in self.sounds.values():
+            sound.setVolume(self.volume["effects"] / 100)
 
     def set_volume(self, key, value, field):
         self.volume[key] = value
@@ -112,7 +176,7 @@ class Window(QMainWindow):
         self.apply_volume()
 
     def leave_settings(self):
-        storage.save_json(storage.SETTINGS, self.volume)
+        self.save_settings()
         self.pages.setCurrentWidget(self.previous)
 
     def closeEvent(self, event):
@@ -124,7 +188,7 @@ class Window(QMainWindow):
         if not menu.confirm(self, "Закрыть игру?", message, "Выйти"):
             event.ignore()
             return
-        storage.save_json(storage.SETTINGS, self.volume)
+        self.save_settings()
         self.timer.stop()
         event.accept()
 

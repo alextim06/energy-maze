@@ -257,7 +257,20 @@ def pause_menu(win):
 
 
 def settings(win):
-    page, layout = centered("Настройки", 500)
+    page, layout = centered("Настройки", 550)
+    layout.setSpacing(10)
+    layout.addWidget(label("ТЕКУЩИЙ ТРЕК", "small"))
+    win.track_title = label("", "subtitle")
+    win.track_title.setStyleSheet("color: #62f2cf;")
+    layout.addWidget(win.track_title)
+    actions = QHBoxLayout()
+    actions.addWidget(button("Выбрать музыку", win.choose_music))
+    win.default_button = button("Вернуть стандартную", win.reset_music, "retry")
+    actions.addWidget(win.default_button)
+    layout.addLayout(actions)
+    win.track_notice = label("", "muted")
+    win.track_notice.setWordWrap(True)
+    layout.addWidget(win.track_notice)
     for key, title in [("music", "Фоновая музыка"), ("effects", "Звуковые эффекты")]:
         line = QHBoxLayout()
         line.addWidget(label(title))
@@ -272,7 +285,7 @@ def settings(win):
         if key == "effects":
             slider.sliderReleased.connect(lambda: win.sounds["collect"].play())
         layout.addWidget(slider)
-        layout.addSpacing(14)
+        layout.addSpacing(6)
     layout.addWidget(button("Назад", win.leave_settings, "back"))
     return page
 
