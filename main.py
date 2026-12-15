@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer, QUrl, QEvent
-from PyQt6.QtGui import QIcon, QPainter, QColor
+from PyQt6.QtGui import QIcon
 from PyQt6.QtMultimedia import QSoundEffect, QMediaPlayer, QAudioOutput
 from PyQt6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QMessageBox, QFileDialog
 
@@ -27,24 +27,32 @@ class Window(QMainWindow):
         self.setWindowIcon(QIcon(str(ROOT / "resources/robot.svg")))
         self.resize(1120, 660)
         self.setMinimumSize(940, 560)
-        style = (ROOT / "style.qss").read_text(encoding="utf-8")
-        self.setStyleSheet(style.replace("url(resources/", f"url({ROOT.as_posix()}/resources/"))
+        self.setStyleSheet((ROOT / "style.qss").read_text(encoding="utf-8"))
         self.levels, self.errors = storage.scan_levels()
         self.stats = storage.read_json(storage.STATS, {})
-        self.volume = {"music": 20, "effects": 65}
         settings = storage.read_json(storage.SETTINGS, {})
-        # У старых настроек ещё нет поля track. Сохраняем прежний выбор музыки.
-        local_mp3 = ROOT / "resources" / "music.mp3"
-        previous = str(local_mp3) if local_mp3.is_file() else ""
-        track = settings.pop("track", previous)
-        self.volume.update(settings)
+        self.volume = {"music": settings.get("music", 20), "effects": settings.get("effects", 65)}
         self.keys = set()
         self.game = None
-        # Длинный трек воспроизводим отдельно от коротких звуков игры.
+        self.setup_audio()
+        self.setup_pages()
+
+        self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.timeout.connect(self.tick)
+
+        track = settings.get("track", "")
+        if track:
+            self.play_track(Path(track))
+        else:
+            self.play_track(DEFAULT_MUSIC)
+
+    def setup_audio(self):
         self.music = QMediaPlayer(self)
         self.music_output = QAudioOutput(self)
         self.music.setAudioOutput(self.music_output)
         self.music.setLoops(QMediaPlayer.Loops.Infinite.value)
+        self.music.errorOccurred.connect(self.music_error)
 
         self.sounds = {}
         for name in ["collect", "power", "hit", "win", "lost"]:
@@ -53,6 +61,7 @@ class Window(QMainWindow):
             self.sounds[name] = sound
         self.apply_volume()
 
+    def setup_pages(self):
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
         self.main_page = menu.main_menu(self)
@@ -62,12 +71,6 @@ class Window(QMainWindow):
         for page in [self.main_page, self.play_page, self.pause_page, self.settings_page]:
             self.pages.addWidget(page)
         self.temporary = None
-        self.timer = QTimer(self)
-        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self.timer.timeout.connect(self.tick)
-
-        self.music.errorOccurred.connect(self.music_error)
-        self.play_track(Path(track) if track else DEFAULT_MUSIC)
 
     def show_temporary(self, page):
         # Выбор уровня, статистика и итоги каждый раз строятся по свежим данным.
@@ -81,7 +84,8 @@ class Window(QMainWindow):
     def home(self):
         self.timer.stop()
         self.keys.clear()
-        self.game = self.board.game = None
+        self.game = None
+        self.board.game = None
         self.pages.setCurrentWidget(self.main_page)
 
     def show_levels(self):
@@ -138,7 +142,9 @@ class Window(QMainWindow):
 
     def play_track(self, path):
         missing = not path.is_file()
-        self.track = DEFAULT_MUSIC if missing else path
+        self.track = path
+        if missing:
+            self.track = DEFAULT_MUSIC
         self.music.setSource(QUrl.fromLocalFile(str(self.track)))
         self.music.play()
         # Для файла из проводника создаём отдельный пункт, если его нет в списке.
@@ -149,7 +155,10 @@ class Window(QMainWindow):
         self.track_list.setCurrentIndex(index)
         self.track_list.setToolTip(str(self.track))
         self.default_button.setEnabled(self.track != DEFAULT_MUSIC)
-        self.track_notice.setText("Файл не найден. Включена стандартная музыка." if missing else "Выбранный трек повторяется по кругу.")
+        if missing:
+            self.track_notice.setText("Файл не найден. Включена стандартная музыка.")
+        else:
+            self.track_notice.setText("Выбранный трек повторяется по кругу.")
 
     def music_error(self, error, message):
         if self.track != DEFAULT_MUSIC:
@@ -172,9 +181,11 @@ class Window(QMainWindow):
         for sound in self.sounds.values():
             sound.setVolume(self.volume["effects"] / 100)
 
-    def set_volume(self, key, value, field):
-        self.volume[key] = value
-        field.setText(f"{value}%")
+    def change_volume(self):
+        self.volume["music"] = self.music_slider.value()
+        self.volume["effects"] = self.effects_slider.value()
+        self.music_percent.setText(f'{self.volume["music"]}%')
+        self.effects_percent.setText(f'{self.volume["effects"]}%')
         self.apply_volume()
 
     def leave_settings(self):
@@ -192,6 +203,10 @@ class Window(QMainWindow):
             return
         self.save_settings()
         self.timer.stop()
+        self.music.stop()
+        self.music.setSource(QUrl())
+        for sound in self.sounds.values():
+            sound.stop()
         event.accept()
 
     def start(self, index):
@@ -202,6 +217,12 @@ class Window(QMainWindow):
         self.level_title.setText("Уровень " + level["level"])
         self.update_panel()
         self.resume()
+
+    def next_level(self):
+        self.start(self.index + 1)
+
+    def play_again(self):
+        self.start(0)
 
     def restart(self):
         name = self.game.level["level"]
@@ -216,12 +237,6 @@ class Window(QMainWindow):
     def pause(self):
         self.timer.stop()
         self.keys.clear()
-        # На паузе вместо работающего поля показываем его затемнённый снимок.
-        snapshot = self.pages.grab()
-        painter = QPainter(snapshot)
-        painter.fillRect(snapshot.rect(), QColor(5, 10, 25, 167))
-        painter.end()
-        self.pause_page.setPixmap(snapshot)
         self.pages.setCurrentWidget(self.pause_page)
 
     def resume(self):
@@ -258,60 +273,87 @@ class Window(QMainWindow):
         if not event.isAutoRepeat():
             self.keys.discard(KEYS.get(event.key(), event.key()))
 
+    def direction(self):
+        dx = 0
+        dy = 0
+        if Qt.Key.Key_W in self.keys:
+            dy -= 1
+        if Qt.Key.Key_S in self.keys:
+            dy += 1
+        if Qt.Key.Key_A in self.keys:
+            dx -= 1
+        if Qt.Key.Key_D in self.keys:
+            dx += 1
+        return dx, dy
+
     def tick(self):
-        # QTimer только вызывает метод. Длительность кадра измеряем отдельно.
+        """Таймер вызывает этот метод примерно 60 раз в секунду."""
         now = time.perf_counter()
-        dt = now - self.last_time
+        elapsed = now - self.last_time
         self.last_time = now
-        g = self.game
-        hits = g.hits
-        count = len(g.crystals)
-        stations = sum(g.stations.values())
-        dx = (ord("D") in self.keys) - (ord("A") in self.keys)
-        dy = (ord("S") in self.keys) - (ord("W") in self.keys)
-        # При задержке окна делим путь на короткие шаги, чтобы не перескочить стену.
-        while dt > 0 and g.state == "playing":
-            step = min(dt, 1/60)
-            g.update(step, dx, dy)
-            dt -= step
-        if g.hits > hits:
+        dx, dy = self.direction()
+        game = self.game
+
+        old_hits = game.hits
+        old_crystals = len(game.crystals)
+        old_stations = sum(game.stations.values())
+
+        # При задержке окна делим путь на шаги, чтобы не перескочить стену.
+        while elapsed > 0 and game.state == "playing":
+            step = min(elapsed, 1 / 60)
+            game.update(step, dx, dy)
+            elapsed -= step
+
+        if game.hits > old_hits:
             self.sounds["hit"].play()
-        if len(g.crystals) < count:
+        if len(game.crystals) < old_crystals:
             self.sounds["collect"].play()
-        if sum(g.stations.values()) < stations:
+        if sum(game.stations.values()) < old_stations:
             self.sounds["power"].play()
+
         self.update_panel()
         self.board.update()
-        if g.state != "playing":
-            self.timer.stop()
-            if g.state == "won":
-                storage.record(self.stats, g)
-                self.sounds["win"].play()
-            else:
-                self.sounds["lost"].play()
-            self.show_temporary(menu.result(self))
+        if game.state != "playing":
+            self.finish_level()
+
+    def finish_level(self):
+        self.timer.stop()
+        if self.game.state == "won":
+            self.sounds["win"].play()
+            try:
+                storage.record(self.stats, self.game)
+            except OSError:
+                QMessageBox.warning(self, "Статистика", "Не удалось записать рекорд на диск.")
+        else:
+            self.sounds["lost"].play()
+        self.show_temporary(menu.result(self))
 
     def update_panel(self):
-        g = self.game
-        percent = round(g.energy)
-        if g.energy > 0 and percent == 0:
+        game = self.game
+        percent = round(game.energy)
+        if game.energy > 0 and percent == 0:
             percent = 1
-        color = "#62edaa" if g.energy > 50 else "#ffd260" if g.energy >= 20 else "#ff637e"
-        if self.bar.value() != percent or self.bar.property("color") != color:
-            self.bar.setProperty("color", color)
-            self.energy.setText(f"{percent}%")
-            self.bar.setValue(percent)
-            self.bar.setStyleSheet("QProgressBar::chunk {background: " + color + "; border-radius: 5px;}")
-        self.clock.setText(menu.format_time(g.time))
-        self.collected.setText(f"{g.total - len(g.crystals)} / {g.total}")
-        if not g.crystals:
-            self.hint.setText("Выход открыт!")
-        elif self.index == 0:
-            self.hint.setText("W A S D  •  Ход\nEsc  •  Пауза")
-        elif self.index == 1:
-            self.hint.setText("Зелёный плюс\nдаёт до 30% заряда")
+
+        if game.energy > 50:
+            color = "#11936a"
+        elif game.energy >= 20:
+            color = "#ecb42b"
         else:
-            self.hint.setText("Не касайся лучей\nи ловушек")
+            color = "#db4056"
+
+        self.energy.setText(f"{percent}%")
+        self.bar.setValue(percent)
+        style = "QProgressBar::chunk {background: " + color + ";}"
+        if self.bar.styleSheet() != style:
+            self.bar.setStyleSheet(style)
+
+        self.clock.setText(menu.format_time(game.time))
+        collected = game.total - len(game.crystals)
+        self.collected.setText(f"{collected} / {game.total}")
+        if game.crystals:
+            self.hint.setText("W A S D — движение\nEsc — пауза")
+        else:
+            self.hint.setText("Выход открыт!")
 
 
 if __name__ == "__main__":

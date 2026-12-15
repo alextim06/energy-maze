@@ -27,6 +27,11 @@ class TestGame(unittest.TestCase):
             "traps": [{"start": [1, 5], "end": [6, 5]}],
         })
 
+    def stand_on(self, column, row):
+        """Ставим робота в клетку и даём игре проверить столкновения."""
+        self.game.x, self.game.y = center(column, row)
+        self.game.update(0.01, 0, 0)
+
     def test_initial_state(self):
         """В начале попытки есть 100 энергии, время и попадания обнулены."""
         self.assertEqual(self.game.energy, 100)
@@ -61,8 +66,7 @@ class TestGame(unittest.TestCase):
 
     def test_laser_damage(self):
         """Активный лазер отнимает 15 единиц энергии."""
-        self.game.x, self.game.y = center(4, 3)
-        self.game.update(0.01, 0, 0)
+        self.stand_on(4, 3)
         self.assertEqual(self.game.energy, 85)
         self.assertEqual(self.game.hits, 1)
 
@@ -87,6 +91,15 @@ class TestGame(unittest.TestCase):
         self.assertEqual(self.game.energy, 80)
         self.assertEqual(self.game.hits, 1)
 
+    def test_trap_turns(self):
+        """Дойдя до конца маршрута, ловушка начинает двигаться обратно."""
+        trap = self.game.traps[0]
+        # Пять клеток по 40 пикселей при скорости 80 пикселей в секунду.
+        trap.move(2.5)
+        self.assertEqual((trap.x, trap.y), center(6, 5))
+        trap.move(0.5)
+        self.assertEqual((trap.x, trap.y), center(5, 5))
+
     def test_immunity(self):
         """После ловушки лазер не наносит повторный урон в течение секунды."""
         self.game.x, self.game.y = center(1, 5)
@@ -102,33 +115,27 @@ class TestGame(unittest.TestCase):
     def test_charge_once(self):
         """Станция даёт 30 единиц только при первом посещении."""
         self.game.energy = 40
-        self.game.x, self.game.y = center(1, 3)
-        self.game.update(0.01, 0, 0)
+        self.stand_on(1, 3)
         self.assertEqual(self.game.energy, 70)
-        self.game.x, self.game.y = center(2, 3)
-        self.game.update(0.01, 0, 0)
-        self.game.x, self.game.y = center(1, 3)
-        self.game.update(0.01, 0, 0)
+        self.stand_on(2, 3)
+        self.stand_on(1, 3)
         self.assertEqual(self.game.energy, 70)
 
     def test_charge_limit(self):
         """Энергия после зарядки не превышает 100."""
         self.game.energy = 94
-        self.game.x, self.game.y = center(1, 3)
-        self.game.update(0.01, 0, 0)
+        self.stand_on(1, 3)
         self.assertEqual(self.game.energy, 100)
 
     def test_full_battery(self):
         """При полном заряде станция остаётся доступной."""
-        self.game.x, self.game.y = center(1, 3)
-        self.game.update(0.01, 0, 0)
+        self.stand_on(1, 3)
         self.assertTrue(self.game.stations[center(1, 3)])
 
     def test_collect_crystal(self):
         """Кристалл исчезает один раз и не пополняет запас энергии."""
         self.game.energy = 50
-        self.game.x, self.game.y = center(4, 1)
-        self.game.update(0.01, 0, 0)
+        self.stand_on(4, 1)
         self.game.update(0.01, 0, 0)
         self.assertEqual(self.game.total, 2)
         self.assertEqual(self.game.crystals, [center(6, 1)])
@@ -138,13 +145,11 @@ class TestGame(unittest.TestCase):
     def test_exit_and_victory(self):
         """Последний кристалл открывает дверь, а вход в неё завершает уровень."""
         self.assertTrue(self.game.blocked(*self.game.exit))
-        for col in (4, 6):
-            self.game.x, self.game.y = center(col, 1)
-            self.game.update(0.01, 0, 0)
+        self.stand_on(4, 1)
+        self.stand_on(6, 1)
         self.assertFalse(self.game.blocked(*self.game.exit))
         self.assertEqual(self.game.state, "playing")
-        self.game.x, self.game.y = self.game.exit
-        self.game.update(0.01, 0, 0)
+        self.stand_on(7, 1)
         self.assertEqual(self.game.state, "won")
 
     def test_defeat(self):
@@ -156,3 +161,13 @@ class TestGame(unittest.TestCase):
         self.assertEqual(self.game.state, "lost")
         self.game.update(0.1, 1, 0)
         self.assertEqual(self.game.time, 0.75)
+
+    def test_no_energy_at_exit(self):
+        """Если последний заряд закончился на открытом выходе, игрок проиграл."""
+        self.stand_on(4, 1)
+        self.stand_on(6, 1)
+        self.game.energy = 1
+        self.game.level["energyDrain"] = 1
+        self.game.x, self.game.y = self.game.exit
+        self.game.update(1, 0, 0)
+        self.assertEqual(self.game.state, "lost")

@@ -1,10 +1,10 @@
-"""Создание экранов из стандартных виджетов Qt."""
-from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QIcon
+"""Экраны игры. Каждая функция создаёт свою страницу из виджетов Qt."""
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
-                             QPushButton, QProgressBar, QGridLayout, QSlider, QScrollArea,
-                             QDialog, QSizePolicy, QComboBox)
-from board import Board, picture, MiniMap
+                             QPushButton, QProgressBar, QGridLayout, QSlider,
+                             QScrollArea, QDialog, QComboBox, QButtonGroup, QFormLayout)
+
+from board import Board, picture
 from storage import ROOT
 
 CENTER = Qt.AlignmentFlag.AlignCenter
@@ -17,69 +17,12 @@ def label(text, style=""):
     return widget
 
 
-def button(text, action, icon="", style=""):
-    b = QPushButton(text)
-    b.setObjectName(style)
-    b.setCursor(Qt.CursorShape.PointingHandCursor)
-    if icon:
-        b.setIcon(QIcon(str(ROOT / "resources" / (icon + ".svg"))))
-        b.setIconSize(QSize(21, 21))
-        b.setText("  " + text)
-    b.clicked.connect(action)
-    return b
-
-
-def panel():
-    frame = QFrame()
-    frame.setObjectName("panel")
-    layout = QVBoxLayout(frame)
-    layout.setContentsMargins(26, 24, 26, 24)
-    layout.setSpacing(14)
-    return frame, layout
-
-
-def centered(title, width):
-    page = QWidget()
-    outer = QVBoxLayout(page)
-    frame, layout = panel()
-    frame.setFixedWidth(width)
-    outer.addWidget(frame, alignment=CENTER)
-    layout.addWidget(label(title, "title"))
-    layout.addSpacing(6)
-    return page, layout
-
-
-def main_menu(win):
-    page = QWidget()
-    row = QHBoxLayout(page)
-    row.setContentsMargins(64, 30, 30, 30)
-    left = QVBoxLayout()
-    left.setSpacing(12)
-    left.addStretch()
-    left.addWidget(label("Энергетический", "hero"))
-    second = label("лабиринт", "hero")
-    second.setStyleSheet("color: #62f2cf; margin-top: -14px;")
-    left.addWidget(second)
-    left.addSpacing(4)
-    left.addWidget(label("Собери кристаллы и доберись до выхода,\nпока у робота не закончилась энергия.", "muted"))
-    left.addSpacing(22)
-    left.addWidget(button("Играть", win.show_levels, "play", "primary"))
-    pair = QHBoxLayout()
-    pair.addWidget(button("Статистика", win.show_stats, "stats"))
-    pair.addWidget(button("Настройки", win.show_settings, "settings"))
-    left.addLayout(pair)
-    links = QHBoxLayout()
-    links.addWidget(button("Как играть", win.show_help, "help", "quiet"))
-    links.addWidget(button("Выход", win.close, "exit", "quiet"))
-    left.addLayout(links)
-    left.addStretch()
-    row.addLayout(left)
-    art = QLabel()
-    art.setAlignment(CENTER)
-    art.setPixmap(picture("hero", 550))
-    art.setMinimumSize(0, 0)
-    row.addWidget(art, 1)
-    return page
+def button(text, action, style=""):
+    widget = QPushButton(text)
+    widget.setObjectName(style)
+    widget.setCursor(Qt.CursorShape.PointingHandCursor)
+    widget.clicked.connect(action)
+    return widget
 
 
 def image(name, size):
@@ -89,13 +32,47 @@ def image(name, size):
     return icon
 
 
+def centered(title, width):
+    """Общая белая панель для меню, паузы, настроек и результатов."""
+    page = QWidget()
+    outer = QVBoxLayout(page)
+    frame = QFrame()
+    frame.setObjectName("panel")
+    frame.setFixedWidth(width)
+    outer.addWidget(frame, alignment=CENTER)
+    layout = QVBoxLayout(frame)
+    layout.setContentsMargins(30, 26, 30, 26)
+    layout.setSpacing(12)
+    header = label(title, "title")
+    header.setAlignment(CENTER)
+    layout.addWidget(header)
+    return page, layout
+
+
+def main_menu(win):
+    page, layout = centered("Энергетический лабиринт", 540)
+    layout.insertWidget(0, image("robot", 100))
+    goal = label("Собери все кристаллы и доберись до выхода.", "muted")
+    goal.setAlignment(CENTER)
+    layout.addWidget(goal)
+    layout.addSpacing(10)
+    layout.addWidget(button("Играть", win.show_levels, "primary"))
+    layout.addWidget(button("Как играть", win.show_help))
+    row = QHBoxLayout()
+    row.addWidget(button("Статистика", win.show_stats))
+    row.addWidget(button("Настройки", win.show_settings))
+    layout.addLayout(row)
+    layout.addWidget(button("Выход", win.close, "quiet"))
+    return page
+
+
 def help_screen(win):
     page, layout = centered("Как играть", 790)
     layout.addWidget(label("Собери все кристаллы и доберись до выхода, пока есть энергия.", "muted"))
     objects = [
         ("robot", "Робот", "W A S D — движение. Esc — пауза и продолжение игры."),
         ("bolt", "Энергия", "Заряд убывает даже на месте. При 0% попытка закончится."),
-        ("crystal", "Кристалл", "Последний кристалл откроет выход. Ищи зелёную стрелку."),
+        ("crystal", "Кристалл", "Собери все кристаллы. Выход станет зелёным и откроется."),
         ("station", "Станция", "Восстанавливает до 30% заряда один раз за попытку."),
         ("laser", "Лазер", "Красный луч отнимает 15%. За 0,7 секунды до включения\nпоявляется жёлтый пунктир. По нему ещё можно пройти."),
         ("trap", "Ловушка", "Движется по пунктиру. При касании отнимает 20% заряда.")
@@ -110,7 +87,7 @@ def help_screen(win):
         grid.addWidget(label(text, "muted"), i, 2)
     layout.addLayout(grid)
     layout.addSpacing(6)
-    layout.addWidget(button("Главное меню", win.home, "back"))
+    layout.addWidget(button("Главное меню", win.home))
     return page
 
 
@@ -130,136 +107,125 @@ def confirm(win, title, message, action):
     cancel = button("Отмена", dialog.reject)
     cancel.setDefault(True)
     row.addWidget(cancel)
-    row.addWidget(button(action, dialog.accept, style="danger"))
+    row.addWidget(button(action, dialog.accept, "danger"))
     layout.addLayout(row)
     cancel.setFocus()
-    return dialog.exec() == QDialog.DialogCode.Accepted
+    accepted = dialog.exec() == QDialog.DialogCode.Accepted
+    dialog.deleteLater()
+    return accepted
 
 
 def level_menu(win):
-    page = QWidget()
-    layout = QVBoxLayout(page)
-    layout.setContentsMargins(38, 30, 38, 30)
-    layout.setSpacing(22)
-    layout.addStretch()
-    layout.addWidget(label("Выбор уровня", "title"))
-    count = sum(item["level"] in win.stats for item in win.levels)
-    layout.addWidget(label(f"Пройдено  {count} из {len(win.levels)}", "accent"))
+    page, layout = centered("Выбор уровня", 540)
     area = QScrollArea()
     area.setWidgetResizable(True)
-    area.setFixedHeight(266)
+    area.setFixedHeight(284)
     items = QWidget()
-    grid = QGridLayout(items)
-    grid.setSpacing(14)
-    grid.setContentsMargins(0, 4, 12, 4)
-    for i, level in enumerate(win.levels):
+    column = QVBoxLayout(items)
+    column.setContentsMargins(0, 0, 0, 0)
+    column.setSpacing(10)
+
+    # У каждой кнопки есть номер. Группа передаёт этот номер в метод start.
+    group = QButtonGroup(page)
+    group.idClicked.connect(win.start)
+    for index, level in enumerate(win.levels):
         name = level["level"]
-        done = name in win.stats
-        unlocked = done or i == 0 or win.levels[i-1]["level"] in win.stats
-        status = "Пройден" if done else "Доступен" if unlocked else "Закрыт"
-        icon = "check" if done else "bolt" if unlocked else "lock"
-        # Вся карточка — одна кнопка. Подписи и карта не мешают нажатию.
-        b = button("", lambda checked, n=i: win.start(n), style="done" if done else "level")
-        b.setEnabled(unlocked)
-        b.setAccessibleName(f"Уровень {name}. {status}")
-        b.setMinimumWidth(150)
-        card = QVBoxLayout(b)
-        card.setSpacing(9)
-        card.setContentsMargins(8, 14, 8, 14)
-        title = label(f"Уровень {name}", "subtitle")
-        title.setAlignment(CENTER)
-        card.addWidget(title)
-        card.addWidget(MiniMap(level["map"]), alignment=CENTER)
-        crystals = "".join(level["map"]).count("C")
-        drain = str(level["energyDrain"]).replace(".", ",")
-        details = QHBoxLayout()
-        details.addStretch()
-        details.addWidget(image("crystal", 16))
-        details.addWidget(label(str(crystals), "small"))
-        details.addSpacing(8)
-        details.addWidget(image("bolt", 16))
-        details.addWidget(label(f"−{drain}%/с", "small"))
-        details.addStretch()
-        card.addLayout(details)
-        state = QHBoxLayout()
-        state.addStretch()
-        state.addWidget(image(icon, 18))
-        state.addWidget(label(status, "accent" if unlocked else "muted"))
-        state.addStretch()
-        card.addLayout(state)
-        for widget in b.findChildren(QLabel):
-            widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        grid.addWidget(b, i // 5, i % 5)
+        if name in win.stats:
+            status = "Пройден"
+        elif index == 0 or win.levels[index - 1]["level"] in win.stats:
+            status = "Доступен"
+        else:
+            status = "Закрыт"
+
+        choice = QPushButton(f"Уровень {name}     ·     {status}")
+        choice.setAccessibleName(f"Уровень {name}. {status}")
+        if status == "Закрыт":
+            choice.setText("🔒  " + choice.text())
+            choice.setEnabled(False)
+        elif status == "Доступен":
+            choice.setObjectName("primary")
+        group.addButton(choice, index)
+        column.addWidget(choice)
+
+    column.addStretch()
     area.setWidget(items)
     layout.addWidget(area)
-    layout.addWidget(label("W A S D    Движение        Esc    Пауза", "muted"))
-    layout.addSpacing(12)
-    layout.addWidget(button("Главное меню", win.home, "back"), alignment=Qt.AlignmentFlag.AlignLeft)
-    layout.addStretch()
+    layout.addWidget(button("Главное меню", win.home, "quiet"))
     return page
 
 
 def game_screen(win):
     page = QWidget()
     row = QHBoxLayout(page)
-    row.setContentsMargins(24, 22, 24, 22)
+    row.setContentsMargins(24, 20, 24, 20)
     row.setSpacing(20)
     win.board = Board()
     row.addWidget(win.board, 1)
-    frame, side = panel()
-    frame.setFixedWidth(216)
-    frame.setFixedHeight(510)
-    win.level_title = label("", "subtitle")
+
+    panel = QFrame()
+    panel.setObjectName("panel")
+    panel.setFixedSize(220, 510)
+    side = QVBoxLayout(panel)
+    side.setContentsMargins(20, 22, 20, 22)
+    side.setSpacing(10)
+    win.level_title = label("", "value")
     win.level_title.setWordWrap(True)
-    side.addWidget(win.level_title)
-    side.addSpacing(4)
-    side.addWidget(label("ЭНЕРГИЯ", "small"))
     win.energy = label("", "value")
-    side.addWidget(win.energy)
     win.bar = QProgressBar()
     win.bar.setTextVisible(False)
-    win.bar.setFixedHeight(10)
-    side.addWidget(win.bar)
-    side.addSpacing(6)
-    side.addWidget(label("КРИСТАЛЛЫ", "small"))
+    win.bar.setFixedHeight(12)
     win.collected = label("", "value")
-    win.collected.setStyleSheet("color: #62f2cf;")
-    side.addWidget(win.collected)
-    side.addWidget(label("ВРЕМЯ", "small"))
     win.clock = label("", "value")
-    side.addWidget(win.clock)
-    side.addStretch()
     win.hint = label("", "muted")
     win.hint.setWordWrap(True)
-    side.addWidget(win.hint)
-    pause = button("Пауза", win.pause, "pause")
+    pause = button("Пауза", win.pause, "primary")
     pause.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    side.addWidget(win.level_title)
+    side.addStretch()
+    side.addWidget(label("Энергия", "muted"))
+    side.addWidget(win.energy)
+    side.addWidget(win.bar)
+    side.addStretch()
+    side.addWidget(label("Кристаллы", "muted"))
+    side.addWidget(win.collected)
+    side.addStretch()
+    side.addWidget(label("Время", "muted"))
+    side.addWidget(win.clock)
+    side.addStretch()
+    side.addWidget(win.hint)
     side.addWidget(pause)
-    row.addWidget(frame)
+    row.addWidget(panel)
     return page
 
 
 def pause_menu(win):
-    page = QLabel()
-    page.setScaledContents(True)
-    page.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
-    outer = QVBoxLayout(page)
-    frame, layout = panel()
-    frame.setFixedWidth(420)
-    outer.addWidget(frame, alignment=CENTER)
-    layout.addWidget(label("Пауза", "title"))
-    layout.addWidget(label("Esc  •  Вернуться в лабиринт", "muted"))
-    layout.addWidget(button("Продолжить", win.resume, "play", "primary"))
-    layout.addWidget(button("Перезапустить уровень", win.restart, "retry"))
-    layout.addWidget(button("Настройки", win.show_settings, "settings"))
-    layout.addWidget(button("Главное меню", win.leave_level, "home", "quiet"))
+    page, layout = centered("Пауза", 420)
+    layout.addWidget(button("Продолжить", win.resume, "primary"))
+    layout.addWidget(button("Перезапустить уровень", win.restart))
+    layout.addWidget(button("Настройки", win.show_settings))
+    layout.addWidget(button("Главное меню", win.leave_level, "quiet"))
     return page
+
+
+def volume_slider(layout, title, value):
+    row = QHBoxLayout()
+    row.addWidget(label(title))
+    row.addStretch()
+    percent = label(f"{value}%", "accent")
+    row.addWidget(percent)
+    layout.addLayout(row)
+    slider = QSlider(Qt.Orientation.Horizontal)
+    slider.setRange(0, 100)
+    slider.setValue(value)
+    layout.addWidget(slider)
+    return slider, percent
 
 
 def settings(win, default_music):
     page, layout = centered("Настройки", 590)
     layout.setSpacing(10)
-    layout.addWidget(label("ТЕКУЩИЙ ТРЕК", "small"))
+    layout.addWidget(label("Фоновая музыка", "small"))
     win.track_list = QComboBox()
     win.track_list.setAccessibleName("Текущий трек")
     win.track_list.setMaxVisibleItems(8)
@@ -272,28 +238,18 @@ def settings(win, default_music):
     layout.addWidget(win.track_list)
     actions = QHBoxLayout()
     actions.addWidget(button("Открыть файл…", win.choose_music))
-    win.default_button = button("Вернуть стандартную", win.reset_music, "retry")
+    win.default_button = button("Вернуть стандартную", win.reset_music)
     actions.addWidget(win.default_button)
     layout.addLayout(actions)
     win.track_notice = label("", "muted")
     win.track_notice.setWordWrap(True)
     layout.addWidget(win.track_notice)
-    for key, title in [("music", "Фоновая музыка"), ("effects", "Звуковые эффекты")]:
-        line = QHBoxLayout()
-        line.addWidget(label(title))
-        line.addStretch()
-        value = label(str(win.volume[key]) + "%", "accent")
-        line.addWidget(value)
-        layout.addLayout(line)
-        slider = QSlider(Qt.Orientation.Horizontal)
-        slider.setRange(0, 100)
-        slider.setValue(win.volume[key])
-        slider.valueChanged.connect(lambda v, k=key, field=value: win.set_volume(k, v, field))
-        if key == "effects":
-            slider.sliderReleased.connect(lambda: win.sounds["collect"].play())
-        layout.addWidget(slider)
-        layout.addSpacing(6)
-    layout.addWidget(button("Назад", win.leave_settings, "back"))
+    win.music_slider, win.music_percent = volume_slider(layout, "Музыка", win.volume["music"])
+    win.effects_slider, win.effects_percent = volume_slider(layout, "Звуки", win.volume["effects"])
+    win.music_slider.valueChanged.connect(win.change_volume)
+    win.effects_slider.valueChanged.connect(win.change_volume)
+    win.effects_slider.sliderReleased.connect(win.sounds["collect"].play)
+    layout.addWidget(button("Назад", win.leave_settings))
     return page
 
 
@@ -321,8 +277,8 @@ def statistics(win):
     area.setWidget(table)
     layout.addWidget(area)
     row = QHBoxLayout()
-    row.addWidget(button("Главное меню", win.home, "back"))
-    reset = button("Сбросить статистику", win.reset_stats, style="danger")
+    row.addWidget(button("Главное меню", win.home))
+    reset = button("Сбросить статистику", win.reset_stats, "danger")
     reset.setEnabled(bool(win.stats))
     row.addWidget(reset)
     layout.addLayout(row)
@@ -338,46 +294,35 @@ def format_time(seconds, precise=False):
 
 
 def result(win):
-    g = win.game
-    won = g.state == "won"
+    game = win.game
     last = win.index == len(win.levels) - 1
-    title = "Победа!" if last else "Уровень пройден"
-    page = QWidget()
-    outer = QHBoxLayout(page)
-    frame, layout = panel()
-    frame.setFixedWidth(490)
-    outer.addStretch()
-    outer.addWidget(image("happy" if won else "empty", 310))
-    outer.addSpacing(46)
-    outer.addWidget(frame, alignment=CENTER)
-    outer.addStretch()
-    info = label("Уровень " + g.level["level"], "accent")
-    if not won:
-        info.setText(info.text() + "   /   Энергия закончилась")
-        info.setStyleSheet("color: #ff8196;")
+    if game.state == "lost":
+        title = "Поражение"
     elif last:
-        info.setText("Все уровни пройдены  •  Уровень " + g.level["level"])
-    layout.addWidget(info)
-    layout.addWidget(label(title if won else "Поражение", "title"))
-    values = [("Время", format_time(g.time, True)),
-              ("Кристаллы", f"{g.total - len(g.crystals)} / {g.total}"),
-              ("Попадания", str(g.hits))]
-    if won:
-        values.append(("Остаток энергии", f"{g.energy:.2f}%"))
-    for name, value in values:
-        row = QHBoxLayout()
-        row.addWidget(label(name, "muted"))
-        row.addStretch()
-        row.addWidget(label(value))
-        layout.addLayout(row)
-    layout.addSpacing(6)
-    if won:
-        if last:
-            layout.addWidget(button("Играть заново", lambda: win.start(0), "play", "primary"))
-        else:
-            layout.addWidget(button("Следующий уровень", lambda: win.start(win.index + 1), "next", "primary"))
-            layout.addWidget(button("Пройти заново", win.restart, "retry"))
+        title = "Победа!"
     else:
-        layout.addWidget(button("Попробовать снова", win.restart, "play", "primary"))
-    layout.addWidget(button("Главное меню", win.home, "home", "quiet"))
+        title = "Уровень пройден"
+
+    page, layout = centered(title, 440)
+    layout.addWidget(label("Уровень " + game.level["level"], "accent"))
+    summary = QFormLayout()
+    summary.setHorizontalSpacing(40)
+    summary.addRow("Время", label(format_time(game.time, True)))
+    summary.addRow("Кристаллы", label(f"{game.total - len(game.crystals)} из {game.total}"))
+    summary.addRow("Попадания", label(str(game.hits)))
+    if game.state == "won":
+        summary.addRow("Остаток энергии", label(f"{game.energy:.2f}%"))
+    else:
+        summary.addRow(label("Энергия закончилась", "danger"))
+    layout.addLayout(summary)
+
+    layout.addSpacing(8)
+    if game.state == "lost":
+        layout.addWidget(button("Попробовать снова", win.restart, "primary"))
+    elif last:
+        layout.addWidget(button("Играть заново", win.play_again, "primary"))
+    else:
+        layout.addWidget(button("Следующий уровень", win.next_level, "primary"))
+        layout.addWidget(button("Пройти заново", win.restart))
+    layout.addWidget(button("Главное меню", win.home, "quiet"))
     return page
